@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Piano Neon Glitch</title>
+    <!-- Memuat Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Memuat Tone.js CDN untuk suara synth berkualitas tinggi -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.min.js"></script>
+    <style>
+        /* Menggunakan font Inter secara default */
+        body { font-family: 'Inter', sans-serif; }
+        
+        /* Styling kustom untuk tuts piano */
+        .key {
+            transition: background-color 0.1s ease, transform 0.05s ease;
+            cursor: pointer;
+            user-select: none;
+            position: relative;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
+            border-radius: 0 0 5px 5px;
+            /* Pastikan kompatibilitas sentuhan */
+            touch-action: manipulation;
+        }
+
+        /* Styling tuts putih */
+        .white-key {
+            height: 100%;
+            border: 1px solid #ccc; /* Border untuk memisahkan tuts */
+            border-top: none;
+            background-color: #f8f8f8;
+            z-index: 1;
+        }
+
+        /* Styling tuts hitam - Dibuat lebih tinggi (65%) untuk bentuk persegi panjang vertikal yang jelas */
+        .black-key {
+            height: 65%; /* Ditingkatkan menjadi 65% */
+            background-color: #111;
+            z-index: 2;
+            border: 1px solid #000;
+            border-top: none;
+            border-radius: 0 0 5px 5px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.7);
+        }
+
+        /* Efek saat tuts putih ditekan (aktif) */
+        .white-key.active {
+            background-color: #00eaff; /* Biru Neon Mencolok */
+            transform: translateY(2px);
+            box-shadow: 0 2px 3px rgba(0, 0, 0, 0.2);
+        }
+
+        /* Efek saat tuts hitam ditekan (aktif) */
+        .black-key.active {
+            background-color: #ff007b; /* Pink Neon Mencolok */
+            transform: translateY(2px);
+            box-shadow: 0 2px 3px rgba(0, 0, 0, 0.4);
+        }
+
+        /* Label not di bagian bawah tuts */
+        .key-label {
+            position: absolute;
+            bottom: 5px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 0.6rem; /* Ukuran sangat kecil agar tidak mengganggu */
+            font-weight: bold;
+            color: #4b5563; 
+            pointer-events: none; 
+            white-space: nowrap;
+        }
+        .black-key .key-label {
+            color: #fff;
+            bottom: 10px; /* Label tuts hitam sedikit lebih tinggi */
+        }
+        
+        /* === Glitch Animation for GhostFPS === */
+        .glitch-container {
+            position: relative;
+            display: inline-block;
+        }
+
+        .glitch-text {
+            color: #00eaff; /* Warna teks neon */
+            font-size: 1.5rem;
+            text-shadow: 0 0 5px #00eaff, 0 0 10px #00eaff;
+            animation: text-glitch 4s linear infinite alternate;
+        }
+        
+        /* Shadow effect for the text */
+        .glitch-text::before,
+        .glitch-text::after {
+            content: attr(data-text);
+            position: absolute;
+            left: 0;
+            top: 0;
+            clip: rect(0, 0, 0, 0);
+        }
+
+        .glitch-text::before {
+            text-shadow: 1px 0 0 #ff007b; /* Merah/Pink */
+            animation: glitch-top 4s linear infinite alternate-reverse;
+        }
+
+        .glitch-text::after {
+            text-shadow: -1px 0 0 #00ff7b; /* Hijau Neon */
+            animation: glitch-bottom 4s linear infinite alternate;
+        }
+
+        /* Keyframes for the glitch effect */
+        @keyframes text-glitch {
+            0%, 100% {
+                transform: none;
+            }
+            5%, 95% {
+                transform: skew(0.5deg);
+            }
+            10%, 90% {
+                transform: skew(-0.5deg);
+            }
+        }
+
+        @keyframes glitch-top {
+            0% { clip: rect(24px, 350px, 6px, 0); }
+            50% { clip: rect(7px, 350px, 35px, 0); }
+            100% { clip: rect(10px, 350px, 20px, 0); }
+        }
+
+        @keyframes glitch-bottom {
+            0% { clip: rect(35px, 350px, 15px, 0); }
+            50% { clip: rect(10px, 350px, 40px, 0); }
+            100% { clip: rect(22px, 350px, 30px, 0); }
+        }
+    </style>
+</head>
+<body class="bg-gray-900 min-h-screen flex flex-col items-center justify-center p-2 md:p-4 relative">
+
+    <!-- Judul Aplikasi -->
+    <h1 class="text-3xl md:text-4xl font-extrabold text-white mb-6 mt-4 rounded-lg p-2 bg-gray-800 shadow-2xl border-b-4 border-fuchsia-500">
+        Neon Piano GhostFPS  27🎹 
+    </h1>
+
+    <!-- Kontainer Keyboard Utama -->
+    <div id="keyboard-container" class="w-full max-w-7xl bg-gray-800 p-3 rounded-xl shadow-[0_0_20px_rgba(0,255,255,0.5)] relative overflow-hidden">
+        
+        <!-- Kontainer Tuts Putih (White Keys) -->
+        <div id="white-keys" class="flex justify-center h-48 md:h-64 w-full relative">
+            <!-- Tuts Putih akan di-generate oleh JavaScript -->
+        </div>
+
+        <!-- Kontainer Tuts Hitam (Black Keys) - Ditempatkan di atas tuts putih -->
+        <!-- BUG FIX: Menghapus pointer-events-none agar tuts hitam bisa diklik/disentuh -->
+        <div id="black-keys" class="absolute top-0 w-full h-48 md:h-64 flex justify-between">
+            <!-- Tuts Hitam akan di-generate dan diletakkan secara absolute oleh JavaScript -->
+        </div>
+
+    </div>
+
+    <!-- Informasi Pembuat di Pojok Kanan Bawah -->
+    <div class="absolute bottom-4 right-4 text-right bg-gray-800 p-3 rounded-lg shadow-xl border border-fuchsia-500/50">
+        <p class="text-xs font-semibold text-gray-400">Dibuat oleh:</p>
+        <div class="glitch-container">
+             <!-- Teks dengan animasi Glitch -->
+            <p data-text="GhostFPS" class="glitch-text font-extrabold">GhostFPS</p>
+        </div>
+        <p class="text-sm text-gray-300">No WA: 085704966200</p>
+    </div>
+
+    <script>
+        // Inisialisasi Tone.js dan Synth
+        let isAudioContextInitialized = false;
+
+        // Inisialisasi efek Chorus untuk suara 'neon'
+        const chorus = new Tone.Chorus({
+            frequency: 4, 
+            delayTime: 3.5, 
+            depth: 0.6,
+            type: "sine",
+            spread: 180,
+        }).toDestination();
+        
+        // Menggunakan Tone.PolySynth dengan Synth dasar (square wave) untuk suara synth/neon
+        const synth = new Tone.PolySynth(Tone.Synth, {
+            oscillator: { type: "square" }, 
+            envelope: {
+                attack: 0.01,
+                decay: 0.2,
+                sustain: 0.5,
+                release: 0.8
+            },
+            volume: -10 
+        }).connect(chorus);
+
+        // Daftar not piano (C4 hingga F6 - 2.5 Oktaf)
+        const notes = [
+            'C4', 'C#4', 'D4', 'D#4', 'E4', 'F4', 'F#4', 'G4', 'G#4', 'A4', 'A#4', 'B4', // Oktaf 4
+            'C5', 'C#5', 'D5', 'D#5', 'E5', 'F5', 'F#5', 'G5', 'G#5', 'A5', 'A#5', 'B5', // Oktaf 5
+            'C6', 'C#6', 'D6', 'D#6', 'E6', 'F6' // Awal Oktaf 6
+        ];
+
+        // Container DOM
+        const whiteKeysContainer = document.getElementById('white-keys');
+        const blackKeysContainer = document.getElementById('black-keys');
+
+        // Fungsi untuk mengaktifkan konteks audio pada interaksi pertama
+        function initializeAudioContext() {
+            if (isAudioContextInitialized) return;
+            Tone.start(); 
+            isAudioContextInitialized = true;
+            console.log("Konteks Audio diinisialisasi.");
+            
+            // Hapus event listener setelah inisialisasi
+            document.body.removeEventListener('mousedown', initializeAudioContext);
+            document.body.removeEventListener('touchstart', initializeAudioContext);
+        }
+        
+        document.body.addEventListener('mousedown', initializeAudioContext, { once: true });
+        document.body.addEventListener('touchstart', initializeAudioContext, { once: true });
+
+        // === Logika Pembuatan Tuts (Keys Generation) ===
+        const whiteNotes = notes.filter(n => !n.includes('#'));
+        const totalWhiteKeys = whiteNotes.length;
+        const whiteKeyWidthPercent = 100 / totalWhiteKeys;
+
+        // 1. Generate Tuts Putih
+        whiteNotes.forEach(note => {
+            const keyElement = document.createElement('div');
+            keyElement.classList.add('key', 'white-key', 'flex-grow');
+            keyElement.dataset.note = note;
+            keyElement.style.width = `${whiteKeyWidthPercent}%`;
+            
+            const label = document.createElement('span');
+            label.textContent = note;
+            label.classList.add('key-label', 'text-gray-900');
+            keyElement.appendChild(label);
+
+            whiteKeysContainer.appendChild(keyElement);
+        });
+
+        // 2. Generate Tuts Hitam
+        const blackNotes = notes.filter(n => n.includes('#'));
+        const blackKeyWidthPercent = whiteKeyWidthPercent * 0.6; 
+        
+        blackNotes.forEach(note => {
+            const keyElement = document.createElement('div');
+            keyElement.classList.add('key', 'black-key', 'absolute');
+            keyElement.dataset.note = note;
+
+            const label = document.createElement('span');
+            label.textContent = note.replace('#', '♯');
+            label.classList.add('key-label', 'text-white');
+            keyElement.appendChild(label);
+            
+            // Atur lebar tuts hitam
+            keyElement.style.width = `${blackKeyWidthPercent}%`;
+
+            // Hitung posisi horizontal (Left) yang tepat
+            const previousWhiteNote = note.charAt(0) + note.slice(-1); 
+            const previousWhiteIndex = whiteNotes.findIndex(n => n === previousWhiteNote);
+            
+            // Posisi center adalah di garis pembagi dua tuts putih
+            const centerPosition = (previousWhiteIndex + 1) * whiteKeyWidthPercent;
+            
+            // Posisi Left = Posisi Center - (setengah lebar tuts hitam)
+            keyElement.style.left = `${centerPosition - (blackKeyWidthPercent / 2)}%`;
+            
+            blackKeysContainer.appendChild(keyElement);
+        });
+
+        // === Logika Interaksi (Click/Touch/Keyboard) ===
+        function pressKey(note, element) {
+            if (!isAudioContextInitialized) initializeAudioContext(); 
+            if (element && !element.classList.contains('active')) {
+                // BUG FIX: Menggunakan setTimeout untuk memastikan rilis tuts sebelumnya (jika ada)
+                // Ini membantu jika user menekan terlalu cepat.
+                synth.triggerAttack(note);
+                element.classList.add('active');
+            }
+        }
+
+        function releaseKey(note, element) {
+            if (element) {
+                synth.triggerRelease(note, Tone.now()); 
+                element.classList.remove('active');
+            }
+        }
+
+        // Ambil semua elemen tuts (putih dan hitam)
+        const keyElements = document.querySelectorAll('.key');
+
+        keyElements.forEach(element => {
+            const note = element.dataset.note;
+
+            // Handler untuk Mouse/Click
+            element.addEventListener('mousedown', (e) => {
+                e.preventDefault(); 
+                pressKey(note, element);
+            });
+            element.addEventListener('mouseup', () => releaseKey(note, element));
+            element.addEventListener('mouseleave', () => releaseKey(note, element));
+
+            // Handler untuk Touch (Mobile Responsiveness)
+            element.addEventListener('touchstart', (e) => {
+                e.preventDefault(); 
+                pressKey(note, element);
+            }, { passive: false });
+            
+            element.addEventListener('touchend', (e) => {
+                e.preventDefault(); 
+                releaseKey(note, element);
+            });
+            element.addEventListener('touchcancel', () => releaseKey(note, element));
+        });
+
+        // === Mapping Keyboard Komputer (Opsional) ===
+        const keyMapping = {
+            // White Keys (C4 to F6)
+            'a': 'C4', 's': 'D4', 'd': 'E4', 'f': 'F4', 'g': 'G4', 'h': 'A4', 'j': 'B4', 
+            'k': 'C5', 'l': 'D5', ';': 'E5', "'": 'F5', 'z': 'G5', 'x': 'A5', 'c': 'B5', 
+            'v': 'C6', 'b': 'D6', 'n': 'E6', 'm': 'F6',
+            
+            // Black Keys
+            'w': 'C#4', 'e': 'D#4', 't': 'F#4', 'y': 'G#4', 'u': 'A#4', 
+            'o': 'C#5', 'p': 'D#5', '[': 'F#5', ']': 'G#5', '\\': 'A#5',
+            '2': 'C#6', '3': 'D#6', '5': 'F#6' 
+        };
+
+        const pressedKeys = new Set(); 
+
+        document.addEventListener('keydown', (e) => {
+            const key = e.key.toLowerCase();
+            const note = keyMapping[key];
+            
+            if (note && !pressedKeys.has(key)) {
+                e.preventDefault(); 
+                const element = document.querySelector(`.key[data-note="${note}"]`);
+                pressKey(note, element);
+                pressedKeys.add(key);
+            }
+        });
+
+        document.addEventListener('keyup', (e) => {
+            const key = e.key.toLowerCase();
+            const note = keyMapping[key];
+            
+            if (note) {
+                e.preventDefault();
+                const element = document.querySelector(`.key[data-note="${note}"]`);
+                releaseKey(note, element);
+                pressedKeys.delete(key);
+            }
+        });
+
+    </script>
+</body>
+</html>
+
